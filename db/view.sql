@@ -104,12 +104,24 @@ SELECT
     p.timestamp AS tanggal_pengadaan,
     p.status AS status_pengadaan,
     p.vendor_idvendor,
-    v.nama_vendor
+    v.nama_vendor,
+    COALESCE(dp_received.qty_diterima, 0) AS qty_diterima
 FROM detail_pengadaan dp
 JOIN barang b ON dp.idbarang = b.idbarang
 JOIN satuan s ON b.idsatuan = s.idsatuan
 JOIN pengadaan p ON dp.idpengadaan = p.idpengadaan
-JOIN vendor v ON p.vendor_idvendor = v.idvendor;
+JOIN vendor v ON p.vendor_idvendor = v.idvendor
+LEFT JOIN (
+    SELECT
+        pr.idpengadaan,
+        dpr.barang_idbarang,
+        SUM(dpr.jumlah_terima) AS qty_diterima
+    FROM penerimaan pr
+    JOIN detail_penerimaan dpr ON dpr.idpenerimaan = pr.idpenerimaan
+    GROUP BY pr.idpengadaan, dpr.barang_idbarang
+) dp_received
+    ON dp_received.idpengadaan = dp.idpengadaan
+    AND dp_received.barang_idbarang = dp.idbarang;
 
 CREATE OR REPLACE VIEW v_penerimaan AS
 SELECT
