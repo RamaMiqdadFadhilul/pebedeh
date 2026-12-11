@@ -67,10 +67,28 @@ SELECT
     v.badan_hukum,
     p.subtotal_nilai,
     p.ppn,
-    p.total_nilai
+    p.total_nilai,
+    COALESCE(dp_total.qty_dipesan, 0) AS qty_dipesan,
+    COALESCE(dp_received.qty_diterima, 0) AS qty_diterima,
+    CASE
+        WHEN COALESCE(dp_received.qty_diterima, 0) = 0 THEN 'Menunggu Penerimaan'
+        WHEN COALESCE(dp_received.qty_diterima, 0) < COALESCE(dp_total.qty_dipesan, 0) THEN 'Diterima Sebagian'
+        ELSE 'Selesai Diterima'
+    END AS status_penerimaan
 FROM pengadaan p
 JOIN user u ON p.user_iduser = u.iduser
-JOIN vendor v ON p.vendor_idvendor = v.idvendor;
+JOIN vendor v ON p.vendor_idvendor = v.idvendor
+LEFT JOIN (
+    SELECT idpengadaan, SUM(jumlah) AS qty_dipesan
+    FROM detail_pengadaan
+    GROUP BY idpengadaan
+) dp_total ON dp_total.idpengadaan = p.idpengadaan
+LEFT JOIN (
+    SELECT pr.idpengadaan, SUM(dpr.jumlah_terima) AS qty_diterima
+    FROM penerimaan pr
+    JOIN detail_penerimaan dpr ON dpr.idpenerimaan = pr.idpenerimaan
+    GROUP BY pr.idpengadaan
+) dp_received ON dp_received.idpengadaan = p.idpengadaan;
 
 CREATE OR REPLACE VIEW v_detail_pengadaan AS
 SELECT
