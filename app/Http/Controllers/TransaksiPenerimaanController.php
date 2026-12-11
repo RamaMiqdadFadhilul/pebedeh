@@ -40,10 +40,25 @@ class TransaksiPenerimaanController extends Controller
 
         // Validasi otoritatif di aplikasi: qty tidak boleh melebihi sisa pesanan
         foreach ($data['items'] as $item) {
+            // Ambil jumlah diterima langsung dari tabel transaksi, bukan dari
+            // v_detail_pengadaan, sehingga tetap aman pada database dengan view lama.
             $row = DB::selectOne("
-                SELECT jumlah, COALESCE(qty_diterima, 0) AS qty_diterima
-                FROM v_detail_pengadaan
-                WHERE iddetail_pengadaan = ?
+                SELECT
+                    dp.jumlah,
+                    COALESCE(received.qty_diterima, 0) AS qty_diterima
+                FROM detail_pengadaan dp
+                LEFT JOIN (
+                    SELECT
+                        pr.idpengadaan,
+                        dpr.barang_idbarang,
+                        SUM(dpr.jumlah_terima) AS qty_diterima
+                    FROM penerimaan pr
+                    JOIN detail_penerimaan dpr ON dpr.idpenerimaan = pr.idpenerimaan
+                    GROUP BY pr.idpengadaan, dpr.barang_idbarang
+                ) received
+                    ON received.idpengadaan = dp.idpengadaan
+                    AND received.barang_idbarang = dp.idbarang
+                WHERE dp.iddetail_pengadaan = ?
             ", [(int) $item['iddetail_pengadaan']]);
 
             if (!$row) {
