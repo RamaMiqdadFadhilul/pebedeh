@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -21,7 +22,7 @@ class MasterVendorController extends Controller
     {
         $data = $request->validate([
             'nama_vendor' => ['required', 'string', 'max:100'],
-            'badan_hukum' => ['required', 'string', 'max:20'],
+            'badan_hukum' => ['required', 'string', 'max:1'],
             'status' => ['required', 'integer', 'in:0,1'],
         ]);
 
@@ -37,7 +38,7 @@ class MasterVendorController extends Controller
     {
         $data = $request->validate([
             'nama_vendor' => ['required', 'string', 'max:100'],
-            'badan_hukum' => ['required', 'string', 'max:20'],
+            'badan_hukum' => ['required', 'string', 'max:1'],
             'status' => ['required', 'integer', 'in:0,1'],
         ]);
 
@@ -65,7 +66,15 @@ class MasterVendorController extends Controller
 
     public function destroy(int $id)
     {
-        DB::delete("DELETE FROM vendor WHERE idvendor = ?", [$id]);
+        try {
+            DB::delete("DELETE FROM vendor WHERE idvendor = ?", [$id]);
+        } catch (QueryException $e) {
+            if ($e->errorInfo[0] === '23000') {
+                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
+            }
+            throw $e;
+        }
+
 
         return redirect()->back();
     }

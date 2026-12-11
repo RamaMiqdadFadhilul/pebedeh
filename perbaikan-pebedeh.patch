@@ -1,0 +1,643 @@
+diff --git a/.env.example b/.env.example
+index 40bb13b..04d5523 100644
+--- a/.env.example
++++ b/.env.example
+@@ -20,12 +20,13 @@ LOG_STACK=single
+ LOG_DEPRECATIONS_CHANNEL=null
+ LOG_LEVEL=debug
+ 
+-DB_CONNECTION=sqlite
+-# DB_HOST=127.0.0.1
+-# DB_PORT=3306
+-# DB_DATABASE=laravel
+-# DB_USERNAME=root
+-# DB_PASSWORD=
++# Aplikasi ini WAJIB memakai MySQL/MariaDB (trigger, stored procedure, dan function ditulis dalam sintaks MySQL)
++DB_CONNECTION=mysql
++DB_HOST=127.0.0.1
++DB_PORT=3306
++DB_DATABASE=pebedeh
++DB_USERNAME=root
++DB_PASSWORD=
+ 
+ SESSION_DRIVER=database
+ SESSION_LIFETIME=120
+diff --git a/README.md b/README.md
+index 6f8f4a5..12e19cd 100644
+--- a/README.md
++++ b/README.md
+@@ -1,75 +1,80 @@
+ # Pebedeh
+ 
+-Pebedeh is a web application built with Laravel, Svelte 5, Inertia.js, and Tailwind CSS. It provides inventory and sales management features for tracking products, suppliers, purchases, sales, stock cards, and transactions.
++Aplikasi web manajemen persediaan dan penjualan (barang, vendor, pengadaan, penerimaan, penjualan, retur, dan kartu stok). Dibuat untuk tugas praktikum **Pemrograman Basis Data**.
++
++Seluruh akses data memakai **raw SQL** (`DB::select/insert/update/delete/statement`) tanpa Query Builder maupun Eloquent. Logika bisnis utama berada di database: view, stored procedure, function, dan trigger.
+ 
+ ## Tech stack
+ 
+-- Laravel 13
+-- PHP 8.3+
+-- Svelte 5
+-- Inertia.js
+-- Tailwind CSS 4
+-- Vite and Vite Plus
+-- Pest for PHP tests
+-- Laravel Pint and PHPStan for PHP quality checks
+-- Svelte Check and Vite Plus for frontend quality checks
++- Laravel 13, PHP 8.3+
++- Svelte 5, Inertia.js, Tailwind CSS 4
++- **MySQL / MariaDB** (wajib; SQLite dan PostgreSQL tidak didukung karena trigger, SP, dan function memakai sintaks MySQL)
++- Pest, Laravel Pint, PHPStan
++
++## Struktur database (`db/`)
+ 
+-## Requirements
++| File | Isi |
++|---|---|
++| `ddl.sql` | 14 tabel (master, transaksi, detail, `kartu_stok`) beserta PK, FK, dan index |
++| `fn.sql` | `fn_hitung_ppn`, `fn_hitung_harga_jual` |
++| `trigger.sql` | `trg_stok_penerimaan`, `trg_stok_penjualan`, `trg_stok_retur` (mencatat `kartu_stok`; penjualan dan retur ditolak jika stok tidak cukup) |
++| `sp.sql` | 8 stored procedure `sp_tambah_*` untuk header dan detail setiap transaksi |
++| `view.sql` | 15 view `v_*` yang dibaca oleh controller |
++| `dml.sql` | Data awal (5 data per tabel master) |
+ 
+-- PHP 8.3 or newer
+-- Composer
+-- Node.js and npm
+-- SQLite, MySQL, or PostgreSQL
++## Instalasi
+ 
+-## Installation
++Prasyarat: PHP 8.3+, Composer, Node.js + npm, MySQL/MariaDB.
++
++**1. Buat database kosong**
++
++```sql
++CREATE DATABASE pebedeh CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
++```
++
++**2. Clone dan setup aplikasi**
+ 
+ ```bash
+ git clone https://github.com/RamaMiqdadFadhilul/pebedeh.git
+ cd pebedeh
++cp .env.example .env     # lalu sesuaikan DB_USERNAME / DB_PASSWORD
+ composer setup
+ ```
+ 
+-The `composer setup` script installs PHP dependencies, creates `.env` from `.env.example`, generates an application key, runs migrations, installs npm dependencies, and builds frontend assets.
++`composer setup` menginstal dependensi, membuat `APP_KEY`, menjalankan `php artisan migrate`, dan build frontend. Migrasi Laravel hanya membuat tabel infrastruktur (`sessions`, `cache`, `jobs`, dst.). **Skema aplikasi ada di folder `db/`**, jadi langkah berikutnya wajib dilakukan.
++
++**3. Import skema aplikasi (urutan penting)**
+ 
+-For manual setup:
++Function harus ada sebelum stored procedure yang memanggilnya, dan semua tabel harus ada sebelum trigger dan view.
+ 
+ ```bash
+-composer install
+-cp .env.example .env
+-php artisan key:generate
+-php artisan migrate
+-npm install
+-npm run build
++for f in ddl fn trigger sp view dml; do
++  mysql -u root -p pebedeh < db/$f.sql
++done
+ ```
+ 
+-Configure the database and other environment values in `.env` before running migrations.
++Atau import satu per satu lewat MySQL Workbench / phpMyAdmin dengan urutan yang sama: `ddl.sql` → `fn.sql` → `trigger.sql` → `sp.sql` → `view.sql` → `dml.sql`.
+ 
+-## Development
+-
+-Run the Laravel backend and frontend development processes:
++## Menjalankan
+ 
+ ```bash
+ composer run dev
+ ```
+ 
+-Alternatively, start each process separately:
+-
+-```bash
+-php artisan serve
+-npm run dev
+-```
++Atau jalankan terpisah: `php artisan serve` dan `npm run dev`.
+ 
+-## Checks and tests
++## Alur demo yang disarankan
+ 
+-Run the complete CI check suite:
+-
+-```bash
+-composer ci:check
+-```
++1. **Pengadaan**: buat pesanan ke vendor (`sp_tambah_pengadaan`, `sp_tambah_detail_pengadaan`, dengan `fn_hitung_ppn`).
++2. **Penerimaan**: terima barang (`sp_tambah_penerimaan`, `sp_tambah_detail_penerimaan`). Trigger `trg_stok_penerimaan` menambah `kartu_stok`.
++3. **Penjualan**: jual barang (`sp_tambah_penjualan`, `sp_tambah_detail_penjualan`, dengan `fn_hitung_harga_jual`). Trigger `trg_stok_penjualan` mengurangi `kartu_stok`. Jika stok kurang, transaksi ditolak.
++4. **Retur**: kembalikan barang ke vendor. Trigger `trg_stok_retur` mengurangi `kartu_stok`.
++5. Buka **Persediaan > Kartu Stok** dan **Laporan** untuk melihat hasilnya.
+ 
+-Run individual checks:
++## Pengecekan kualitas
+ 
+ ```bash
++composer ci:check        # seluruh pengecekan
+ npm run check
+ npm run types:check
+ composer lint:check
+@@ -79,4 +84,4 @@ ## Checks and tests
+ 
+ ## License
+ 
+-This project is distributed under the MIT License. See [composer.json](composer.json) for package metadata.
++Didistribusikan di bawah MIT License. Lihat [composer.json](composer.json).
+diff --git a/app/Http/Controllers/Controller.php b/app/Http/Controllers/Controller.php
+index 8677cd5..5ed621b 100644
+--- a/app/Http/Controllers/Controller.php
++++ b/app/Http/Controllers/Controller.php
+@@ -2,7 +2,27 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
++
+ abstract class Controller
+ {
+-    //
++    /**
++     * Ambil pesan yang aman ditampilkan dari error database.
++     * - SQLSTATE 45000 : error buatan trigger/SP (SIGNAL) -> tampilkan MESSAGE_TEXT apa adanya
++     * - SQLSTATE 23000 : pelanggaran constraint (mis. FK RESTRICT)
++     */
++    protected function pesanErrorDb(QueryException $e, string $default = 'Terjadi kesalahan pada database.'): string
++    {
++        $sqlState = (string) ($e->errorInfo[0] ?? '');
++
++        if ($sqlState === '45000') {
++            return (string) ($e->errorInfo[2] ?? $default);
++        }
++
++        if ($sqlState === '23000') {
++            return 'Data tidak dapat diproses karena melanggar keterkaitan dengan data lain.';
++        }
++
++        return $default;
++    }
+ }
+diff --git a/app/Http/Controllers/MasterBarangController.php b/app/Http/Controllers/MasterBarangController.php
+index ef8ec3d..1c4b445 100644
+--- a/app/Http/Controllers/MasterBarangController.php
++++ b/app/Http/Controllers/MasterBarangController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -22,8 +23,8 @@ public function index()
+     public function store(Request $request)
+     {
+         $data = $request->validate([
+-            'nama' => ['required', 'string', 'max:100'],
+-            'jenis' => ['required', 'string', 'max:20'],
++            'nama' => ['required', 'string', 'max:45'],
++            'jenis' => ['required', 'string', 'max:1'],
+             'idsatuan' => ['required', 'integer'],
+             'harga' => ['required', 'numeric', 'min:0'],
+             'status' => ['required', 'integer', 'in:0,1'],
+@@ -40,8 +41,8 @@ public function store(Request $request)
+     public function update(Request $request, int $id)
+     {
+         $data = $request->validate([
+-            'nama' => ['required', 'string', 'max:100'],
+-            'jenis' => ['required', 'string', 'max:20'],
++            'nama' => ['required', 'string', 'max:45'],
++            'jenis' => ['required', 'string', 'max:1'],
+             'idsatuan' => ['required', 'integer'],
+             'harga' => ['required', 'numeric', 'min:0'],
+             'status' => ['required', 'integer', 'in:0,1'],
+@@ -71,7 +72,15 @@ public function toggleStatus(Request $request, int $id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM barang WHERE idbarang = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM barang WHERE idbarang = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/MasterMarginPenjualanController.php b/app/Http/Controllers/MasterMarginPenjualanController.php
+index 229b5c2..528d2b3 100644
+--- a/app/Http/Controllers/MasterMarginPenjualanController.php
++++ b/app/Http/Controllers/MasterMarginPenjualanController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -53,7 +54,15 @@ public function update(Request $request, int $id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM margin_penjualan WHERE idmargin_penjualan = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM margin_penjualan WHERE idmargin_penjualan = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/MasterRoleController.php b/app/Http/Controllers/MasterRoleController.php
+index 6b4977f..7fb0ade 100644
+--- a/app/Http/Controllers/MasterRoleController.php
++++ b/app/Http/Controllers/MasterRoleController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -47,7 +48,15 @@ public function update(Request $request, int$id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM role WHERE idrole = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM role WHERE idrole = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/MasterSatuanController.php b/app/Http/Controllers/MasterSatuanController.php
+index 65a10e2..9e232b4 100644
+--- a/app/Http/Controllers/MasterSatuanController.php
++++ b/app/Http/Controllers/MasterSatuanController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -20,7 +21,7 @@ public function index()
+     public function store(Request $request)
+     {
+         $data = $request->validate([
+-            'nama_satuan' => ['required', 'string', 'max:50'],
++            'nama_satuan' => ['required', 'string', 'max:45'],
+             'status' => ['required', 'integer', 'in:0,1'],
+         ]);
+ 
+@@ -35,7 +36,7 @@ public function store(Request $request)
+     public function update(Request $request, int $id)
+     {
+         $data = $request->validate([
+-            'nama_satuan' => ['required', 'string', 'max:50'],
++            'nama_satuan' => ['required', 'string', 'max:45'],
+             'status' => ['required', 'integer', 'in:0,1'],
+         ]);
+ 
+@@ -63,7 +64,15 @@ public function toggleStatus(Request $request, int $id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM satuan WHERE idsatuan = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM satuan WHERE idsatuan = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/MasterUserController.php b/app/Http/Controllers/MasterUserController.php
+index ab3c43a..e3f9d66 100644
+--- a/app/Http/Controllers/MasterUserController.php
++++ b/app/Http/Controllers/MasterUserController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Hash;
+@@ -28,7 +29,7 @@ public function index()
+     public function store(Request $request)
+     {
+         $data = $request->validate([
+-            'username' => ['required', 'string', 'max:50'],
++            'username' => ['required', 'string', 'max:45'],
+             'password' => ['required', 'string', 'min:4', 'max:100'],
+             'idrole' => ['required', 'integer'],
+         ]);
+@@ -44,7 +45,7 @@ public function store(Request $request)
+     public function update(Request $request, int $id)
+     {
+         $data = $request->validate([
+-            'username' => ['required', 'string', 'max:50'],
++            'username' => ['required', 'string', 'max:45'],
+             'password' => ['nullable', 'string', 'min:4', 'max:100'],
+             'idrole' => ['required', 'integer'],
+         ]);
+@@ -66,7 +67,15 @@ public function update(Request $request, int $id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM user WHERE iduser = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM user WHERE iduser = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/MasterVendorController.php b/app/Http/Controllers/MasterVendorController.php
+index 53384de..5809e9a 100644
+--- a/app/Http/Controllers/MasterVendorController.php
++++ b/app/Http/Controllers/MasterVendorController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -21,7 +22,7 @@ public function store(Request $request)
+     {
+         $data = $request->validate([
+             'nama_vendor' => ['required', 'string', 'max:100'],
+-            'badan_hukum' => ['required', 'string', 'max:20'],
++            'badan_hukum' => ['required', 'string', 'max:1'],
+             'status' => ['required', 'integer', 'in:0,1'],
+         ]);
+ 
+@@ -37,7 +38,7 @@ public function update(Request $request, int $id)
+     {
+         $data = $request->validate([
+             'nama_vendor' => ['required', 'string', 'max:100'],
+-            'badan_hukum' => ['required', 'string', 'max:20'],
++            'badan_hukum' => ['required', 'string', 'max:1'],
+             'status' => ['required', 'integer', 'in:0,1'],
+         ]);
+ 
+@@ -65,7 +66,15 @@ public function toggleStatus(Request $request, int $id)
+ 
+     public function destroy(int $id)
+     {
+-        DB::delete("DELETE FROM vendor WHERE idvendor = ?", [$id]);
++        try {
++            DB::delete("DELETE FROM vendor WHERE idvendor = ?", [$id]);
++        } catch (QueryException $e) {
++            if ($e->errorInfo[0] === '23000') {
++                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
++            }
++            throw $e;
++        }
++
+ 
+         return redirect()->back();
+     }
+diff --git a/app/Http/Controllers/TransaksiPenjualanController.php b/app/Http/Controllers/TransaksiPenjualanController.php
+index 681c027..7ab7f7e 100644
+--- a/app/Http/Controllers/TransaksiPenjualanController.php
++++ b/app/Http/Controllers/TransaksiPenjualanController.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Database\QueryException;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Inertia\Inertia;
+@@ -12,7 +13,8 @@ public function index()
+     {
+         $penjualans = DB::select("SELECT * FROM v_penjualan ORDER BY idpenjualan DESC");
+         $detailPenjualans = DB::select("SELECT * FROM v_detail_penjualan ORDER BY iddetail_penjualan ASC");
+-        $margins = DB::select("SELECT * FROM v_margin_penjualan ORDER BY idmargin_penjualan DESC");
++        // Hanya margin aktif (status = 1) yang boleh dipakai untuk transaksi baru
++        $margins = DB::select("SELECT * FROM v_margin_penjualan WHERE status = 1 ORDER BY idmargin_penjualan DESC");
+         $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
+ 
+         $activeMargin = $margins[0] ?? null;
+@@ -54,39 +56,77 @@ public function index()
+     public function store(Request $request)
+     {
+         $data = $request->validate([
+-            'idpenerimaan' => ['required', 'integer'],
+             'iduser' => ['required', 'integer'],
++            'idmargin_penjualan' => ['required', 'integer'],
+             'items' => ['required', 'array', 'min:1'],
+-            'items.*.iddetail_penerimaan' => ['required', 'integer'],
++            'items.*.idbarang' => ['required', 'integer'],
+             'items.*.qty' => ['required', 'integer', 'min:1'],
+-            'items.*.alasan' => ['required', 'string', 'max:200'],
+         ]);
+ 
+-        DB::transaction(function () use ($data) {
+-            // SP header retur: (p_idpenerimaan, p_iduser, @p_idretur)
+-            DB::statement("CALL sp_tambah_retur(?, ?, @p_idretur)", [
+-                (int) $data['idpenerimaan'],
+-                (int) $data['iduser'],
+-            ]);
++        // Margin harus ada dan aktif
++        $margin = DB::selectOne(
++            "SELECT idmargin_penjualan FROM margin_penjualan WHERE idmargin_penjualan = ? AND status = 1",
++            [(int) $data['idmargin_penjualan']]
++        );
++        if (!$margin) {
++            return back()->withErrors(['idmargin_penjualan' => 'Margin penjualan tidak ditemukan atau tidak aktif.']);
++        }
+ 
+-            $inserted = DB::selectOne("SELECT @p_idretur AS idretur");
+-            $idretur = (int) ($inserted->idretur ?? 0);
++        // Validasi stok di aplikasi (lapis pertama). Qty barang yang sama dijumlahkan dulu.
++        // Lapis kedua ada di trigger trg_stok_penjualan (SIGNAL) jika ada yang lolos.
++        $qtyPerBarang = [];
++        foreach ($data['items'] as $item) {
++            $id = (int) $item['idbarang'];
++            $qtyPerBarang[$id] = ($qtyPerBarang[$id] ?? 0) + (int) $item['qty'];
++        }
+ 
+-            if ($idretur <= 0) {
+-                throw new \RuntimeException('Gagal mendapatkan ID retur baru dari stored procedure.');
++        foreach ($qtyPerBarang as $idbarang => $qty) {
++            $row = DB::selectOne("
++                SELECT
++                    b.nama,
++                    COALESCE((SELECT SUM(k.masuk) - SUM(k.keluar) FROM kartu_stok k WHERE k.idbarang = b.idbarang), 0) AS stok
++                FROM barang b
++                WHERE b.idbarang = ? AND b.status = 1
++            ", [$idbarang]);
++
++            if (!$row) {
++                return back()->withErrors(['items' => 'Barang tidak ditemukan atau tidak aktif.']);
+             }
+ 
+-            foreach ($data['items'] as $item) {
+-                // SP detail retur: (p_idretur, p_iddetail_penerimaan, p_jumlah, p_alasan)
+-                DB::statement("CALL sp_tambah_detail_retur(?, ?, ?, ?)", [
+-                    $idretur,
+-                    (int) $item['iddetail_penerimaan'],
+-                    (int) $item['qty'],
+-                    trim((string) $item['alasan']),
+-                ]);
++            if ($qty > (int) $row->stok) {
++                return back()->withErrors(['items' => "Stok {$row->nama} tidak cukup (tersedia {$row->stok})."]);
+             }
+-        });
++        }
++
++        try {
++            DB::transaction(function () use ($data) {
++                // SP header penjualan: (p_iduser, p_idmargin_penjualan, @p_idpenjualan)
++                DB::statement("CALL sp_tambah_penjualan(?, ?, @p_idpenjualan)", [
++                    (int) $data['iduser'],
++                    (int) $data['idmargin_penjualan'],
++                ]);
++
++                $inserted = DB::selectOne("SELECT @p_idpenjualan AS idpenjualan");
++                $idpenjualan = (int) ($inserted->idpenjualan ?? 0);
++
++                if ($idpenjualan <= 0) {
++                    throw new \RuntimeException('Gagal mendapatkan ID penjualan baru dari stored procedure.');
++                }
++
++                foreach ($data['items'] as $item) {
++                    // SP detail penjualan: (p_idpenjualan, p_idbarang, p_jumlah)
++                    // Harga jual dihitung di SP lewat fn_hitung_harga_jual; stok dicatat trigger.
++                    DB::statement("CALL sp_tambah_detail_penjualan(?, ?, ?)", [
++                        $idpenjualan,
++                        (int) $item['idbarang'],
++                        (int) $item['qty'],
++                    ]);
++                }
++            });
++        } catch (QueryException $e) {
++            return back()->withErrors(['items' => $this->pesanErrorDb($e, 'Gagal memproses penjualan.')]);
++        }
+ 
+         return redirect()->back();
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/db/trigger.sql b/db/trigger.sql
+index 0f9acb1..22a3c30 100644
+--- a/db/trigger.sql
++++ b/db/trigger.sql
+@@ -44,7 +44,8 @@ END$$
+ -- =============================================
+ -- 2. TRIGGER AFTER INSERT DETAIL PENJUALAN
+ -- =============================================
+--- Mencatat barang keluar ke kartu_stok dan mengurangi saldo stock
++-- Mencatat barang keluar ke kartu_stok dan mengurangi saldo stock.
++-- Jika stok tidak cukup, transaksi ditolak (SIGNAL) sehingga stok tidak bisa negatif
+ CREATE TRIGGER trg_stok_penjualan
+ AFTER INSERT ON detail_penjualan
+ FOR EACH ROW
+@@ -59,6 +60,11 @@ BEGIN
+ 
+     SET v_stok_terbaru = v_stok_sebelumnya - NEW.jumlah;
+ 
++    IF v_stok_terbaru < 0 THEN
++        SIGNAL SQLSTATE '45000'
++            SET MESSAGE_TEXT = 'Stok tidak cukup untuk transaksi ini';
++    END IF;
++
+     INSERT INTO kartu_stok (
+         jenis_transaksi,
+         masuk,
+@@ -102,6 +108,11 @@ BEGIN
+ 
+     SET v_stok_terbaru = v_stok_sebelumnya - NEW.jumlah;
+ 
++    IF v_stok_terbaru < 0 THEN
++        SIGNAL SQLSTATE '45000'
++            SET MESSAGE_TEXT = 'Stok tidak cukup untuk transaksi ini';
++    END IF;
++
+     INSERT INTO kartu_stok (
+         jenis_transaksi,
+         masuk,
+diff --git a/resources/js/components/StatCard.svelte b/resources/js/components/StatCard.svelte
+index e69de29..5aec70c 100644
+--- a/resources/js/components/StatCard.svelte
++++ b/resources/js/components/StatCard.svelte
+@@ -0,0 +1,11 @@
++<script>
++    let { title = '', value = '', subtitle = '' } = $props();
++</script>
++
++<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
++    <p class="text-sm font-medium text-slate-500">{title}</p>
++    <h3 class="mt-3 text-2xl font-bold text-slate-900">{value}</h3>
++    {#if subtitle}
++        <p class="mt-3 text-xs text-slate-400">{subtitle}</p>
++    {/if}
++</div>
+diff --git a/resources/js/layouts/DashboardLayout.svelte b/resources/js/layouts/DashboardLayout.svelte
+index 9b75348..1b282ce 100644
+--- a/resources/js/layouts/DashboardLayout.svelte
++++ b/resources/js/layouts/DashboardLayout.svelte
+@@ -11,6 +11,9 @@
+     } = $props();
+ 
+     let sidebarOpen = $state(false);
++
++    // Pesan error dari server (mis. gagal hapus karena data masih dipakai)
++    let deleteError = $derived(page?.props?.errors?.delete ?? '');
+     let resolvedActiveUrl = $derived(
+         activeUrl || page?.url || (typeof window !== 'undefined' ? window.location.pathname : '/dashboard')
+     );
+@@ -33,6 +36,11 @@
+         />
+ 
+         <main class="px-4 py-6 sm:px-6 lg:px-8">
++            {#if deleteError}
++                <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
++                    {deleteError}
++                </div>
++            {/if}
+             {@render children?.()}
+         </main>
+ 

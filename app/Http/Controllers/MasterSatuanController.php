@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ class MasterSatuanController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'nama_satuan' => ['required', 'string', 'max:50'],
+            'nama_satuan' => ['required', 'string', 'max:45'],
             'status' => ['required', 'integer', 'in:0,1'],
         ]);
 
@@ -35,7 +36,7 @@ class MasterSatuanController extends Controller
     public function update(Request $request, int $id)
     {
         $data = $request->validate([
-            'nama_satuan' => ['required', 'string', 'max:50'],
+            'nama_satuan' => ['required', 'string', 'max:45'],
             'status' => ['required', 'integer', 'in:0,1'],
         ]);
 
@@ -63,7 +64,15 @@ class MasterSatuanController extends Controller
 
     public function destroy(int $id)
     {
-        DB::delete("DELETE FROM satuan WHERE idsatuan = ?", [$id]);
+        try {
+            DB::delete("DELETE FROM satuan WHERE idsatuan = ?", [$id]);
+        } catch (QueryException $e) {
+            if ($e->errorInfo[0] === '23000') {
+                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
+            }
+            throw $e;
+        }
+
 
         return redirect()->back();
     }

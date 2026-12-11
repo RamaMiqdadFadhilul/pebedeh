@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -22,8 +23,8 @@ class MasterBarangController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'nama' => ['required', 'string', 'max:100'],
-            'jenis' => ['required', 'string', 'max:20'],
+            'nama' => ['required', 'string', 'max:45'],
+            'jenis' => ['required', 'string', 'max:1'],
             'idsatuan' => ['required', 'integer'],
             'harga' => ['required', 'numeric', 'min:0'],
             'status' => ['required', 'integer', 'in:0,1'],
@@ -40,8 +41,8 @@ class MasterBarangController extends Controller
     public function update(Request $request, int $id)
     {
         $data = $request->validate([
-            'nama' => ['required', 'string', 'max:100'],
-            'jenis' => ['required', 'string', 'max:20'],
+            'nama' => ['required', 'string', 'max:45'],
+            'jenis' => ['required', 'string', 'max:1'],
             'idsatuan' => ['required', 'integer'],
             'harga' => ['required', 'numeric', 'min:0'],
             'status' => ['required', 'integer', 'in:0,1'],
@@ -71,7 +72,15 @@ class MasterBarangController extends Controller
 
     public function destroy(int $id)
     {
-        DB::delete("DELETE FROM barang WHERE idbarang = ?", [$id]);
+        try {
+            DB::delete("DELETE FROM barang WHERE idbarang = ?", [$id]);
+        } catch (QueryException $e) {
+            if ($e->errorInfo[0] === '23000') {
+                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
+            }
+            throw $e;
+        }
+
 
         return redirect()->back();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -28,7 +29,7 @@ class MasterUserController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'username' => ['required', 'string', 'max:50'],
+            'username' => ['required', 'string', 'max:45'],
             'password' => ['required', 'string', 'min:4', 'max:100'],
             'idrole' => ['required', 'integer'],
         ]);
@@ -44,7 +45,7 @@ class MasterUserController extends Controller
     public function update(Request $request, int $id)
     {
         $data = $request->validate([
-            'username' => ['required', 'string', 'max:50'],
+            'username' => ['required', 'string', 'max:45'],
             'password' => ['nullable', 'string', 'min:4', 'max:100'],
             'idrole' => ['required', 'integer'],
         ]);
@@ -66,7 +67,15 @@ class MasterUserController extends Controller
 
     public function destroy(int $id)
     {
-        DB::delete("DELETE FROM user WHERE iduser = ?", [$id]);
+        try {
+            DB::delete("DELETE FROM user WHERE iduser = ?", [$id]);
+        } catch (QueryException $e) {
+            if ($e->errorInfo[0] === '23000') {
+                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
+            }
+            throw $e;
+        }
+
 
         return redirect()->back();
     }

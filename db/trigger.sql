@@ -44,7 +44,8 @@ END$$
 -- =============================================
 -- 2. TRIGGER AFTER INSERT DETAIL PENJUALAN
 -- =============================================
--- Mencatat barang keluar ke kartu_stok dan mengurangi saldo stock
+-- Mencatat barang keluar ke kartu_stok dan mengurangi saldo stock.
+-- Jika stok tidak cukup, transaksi ditolak (SIGNAL) sehingga stok tidak bisa negatif
 CREATE TRIGGER trg_stok_penjualan
 AFTER INSERT ON detail_penjualan
 FOR EACH ROW
@@ -58,6 +59,11 @@ BEGIN
     WHERE idbarang = NEW.idbarang;
 
     SET v_stok_terbaru = v_stok_sebelumnya - NEW.jumlah;
+
+    IF v_stok_terbaru < 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Stok tidak cukup untuk transaksi ini';
+    END IF;
 
     INSERT INTO kartu_stok (
         jenis_transaksi,
@@ -101,6 +107,11 @@ BEGIN
     WHERE idbarang = v_idbarang;
 
     SET v_stok_terbaru = v_stok_sebelumnya - NEW.jumlah;
+
+    IF v_stok_terbaru < 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Stok tidak cukup untuk transaksi ini';
+    END IF;
 
     INSERT INTO kartu_stok (
         jenis_transaksi,

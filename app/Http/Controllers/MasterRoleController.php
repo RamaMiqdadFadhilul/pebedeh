@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -47,7 +48,15 @@ class MasterRoleController extends Controller
 
     public function destroy(int $id)
     {
-        DB::delete("DELETE FROM role WHERE idrole = ?", [$id]);
+        try {
+            DB::delete("DELETE FROM role WHERE idrole = ?", [$id]);
+        } catch (QueryException $e) {
+            if ($e->errorInfo[0] === '23000') {
+                return back()->withErrors(['delete' => 'Data tidak dapat dihapus karena masih dipakai oleh data lain.']);
+            }
+            throw $e;
+        }
+
 
         return redirect()->back();
     }
