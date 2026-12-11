@@ -1,0 +1,491 @@
+diff --git a/app/Http/Controllers/DashboardController.php b/app/Http/Controllers/DashboardController.php
+index 458c22c..8de26e4 100644
+--- a/app/Http/Controllers/DashboardController.php
++++ b/app/Http/Controllers/DashboardController.php
+@@ -16,14 +16,14 @@ public function index()
+         // Total jenis barang
+         $totalBarang = DB::selectOne("
+             SELECT COUNT(*) AS total
+-            FROM v_barang
++            FROM v_barang_app
+         ");
+ 
+         // Mengambil saldo stok terakhir setiap barang.
+         // Tidak menjumlahkan seluruh riwayat kartu stok.
+         $totalStok = DB::selectOne("
+             SELECT COALESCE(SUM(COALESCE(ks.stock, 0)), 0) AS total
+-            FROM v_barang b
++            FROM v_barang_app b
+             LEFT JOIN (
+                 SELECT k1.idbarang, k1.stock
+                 FROM v_kartu_stok k1
+@@ -126,7 +126,7 @@ public function index()
+                 b.idbarang AS kode_barang,
+                 b.nama AS nama_barang,
+                 COALESCE(ks.stock, 0) AS stock
+-            FROM v_barang b
++            FROM v_barang_app b
+             LEFT JOIN (
+                 SELECT k1.idbarang, k1.stock
+                 FROM v_kartu_stok k1
+diff --git a/app/Http/Controllers/KartuStokController.php b/app/Http/Controllers/KartuStokController.php
+index 5df26b2..f36b87c 100644
+--- a/app/Http/Controllers/KartuStokController.php
++++ b/app/Http/Controllers/KartuStokController.php
+@@ -17,7 +17,7 @@ public function index()
+ 
+         $barangs = DB::select("
+             SELECT *
+-            FROM v_barang
++            FROM v_barang_app
+             ORDER BY nama ASC
+         ");
+ 
+@@ -27,7 +27,7 @@ public function index()
+                 b.nama AS nama_barang,
+                 b.nama_satuan,
+                 COALESCE(ks.stock, 0) AS stock
+-            FROM v_barang b
++            FROM v_barang_app b
+             LEFT JOIN (
+                 SELECT k1.idbarang, k1.stock
+                 FROM v_kartu_stok k1
+diff --git a/app/Http/Controllers/MasterBarangController.php b/app/Http/Controllers/MasterBarangController.php
+index 1c4b445..0a46f9a 100644
+--- a/app/Http/Controllers/MasterBarangController.php
++++ b/app/Http/Controllers/MasterBarangController.php
+@@ -11,8 +11,8 @@ class MasterBarangController extends Controller
+ {
+     public function index()
+     {
+-        $barangs = DB::select("SELECT * FROM v_barang ORDER BY idbarang DESC");
+-        $satuans = DB::select("SELECT * FROM v_satuan WHERE status = 1 ORDER BY nama_satuan ASC");
++        $barangs = DB::select("SELECT * FROM v_barang_app");
++        $satuans = DB::select("SELECT * FROM v_satuan_aktif_app");
+ 
+         return Inertia::render('master/Barang', [
+             'barangs' => $barangs,
+diff --git a/app/Http/Controllers/MasterMarginPenjualanController.php b/app/Http/Controllers/MasterMarginPenjualanController.php
+index 528d2b3..c5f8e10 100644
+--- a/app/Http/Controllers/MasterMarginPenjualanController.php
++++ b/app/Http/Controllers/MasterMarginPenjualanController.php
+@@ -11,8 +11,8 @@ class MasterMarginPenjualanController extends Controller
+ {
+     public function index()
+     {
+-        $margins = DB::select("SELECT * FROM v_margin_penjualan ORDER BY idmargin_penjualan DESC");
+-        $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
++        $margins = DB::select("SELECT * FROM v_margin_penjualan_app");
++        $users = DB::select("SELECT * FROM v_user_app");
+ 
+         return Inertia::render('master/MarginPenjualan', [
+             'margins' => $margins,
+diff --git a/app/Http/Controllers/MasterRoleController.php b/app/Http/Controllers/MasterRoleController.php
+index 7fb0ade..c37f0b4 100644
+--- a/app/Http/Controllers/MasterRoleController.php
++++ b/app/Http/Controllers/MasterRoleController.php
+@@ -11,7 +11,7 @@ class MasterRoleController extends Controller
+ {
+     public function index()
+     {
+-        $roles = DB::select("SELECT * FROM v_role ORDER BY idrole DESC");
++        $roles = DB::select("SELECT * FROM v_role_app");
+ 
+         return Inertia::render('master/Role', [
+             'roles' => $roles,
+diff --git a/app/Http/Controllers/MasterSatuanController.php b/app/Http/Controllers/MasterSatuanController.php
+index 9e232b4..2820b32 100644
+--- a/app/Http/Controllers/MasterSatuanController.php
++++ b/app/Http/Controllers/MasterSatuanController.php
+@@ -11,7 +11,7 @@ class MasterSatuanController extends Controller
+ {
+     public function index()
+     {
+-        $satuans = DB::select("SELECT * FROM v_satuan ORDER BY idsatuan DESC");
++        $satuans = DB::select("SELECT * FROM v_satuan_app");
+ 
+         return Inertia::render('master/Satuan', [
+             'satuans' => $satuans,
+diff --git a/app/Http/Controllers/MasterUserController.php b/app/Http/Controllers/MasterUserController.php
+index e3f9d66..88923a3 100644
+--- a/app/Http/Controllers/MasterUserController.php
++++ b/app/Http/Controllers/MasterUserController.php
+@@ -12,13 +12,9 @@ class MasterUserController extends Controller
+ {
+     public function index()
+     {
+-        // Hindari mengekspos kolom password ke frontend
+-        $users = DB::select("
+-            SELECT iduser, username, idrole, nama_role
+-            FROM v_user
+-            ORDER BY iduser DESC
+-        ");
+-        $roles = DB::select("SELECT * FROM v_role ORDER BY nama_role ASC");
++        // v_user_app tidak memuat kolom password, jadi aman dikirim ke frontend
++        $users = DB::select("SELECT * FROM v_user_app");
++        $roles = DB::select("SELECT * FROM v_role_app");
+ 
+         return Inertia::render('master/User', [
+             'users' => $users,
+diff --git a/app/Http/Controllers/MasterVendorController.php b/app/Http/Controllers/MasterVendorController.php
+index 5809e9a..8ea884b 100644
+--- a/app/Http/Controllers/MasterVendorController.php
++++ b/app/Http/Controllers/MasterVendorController.php
+@@ -11,7 +11,7 @@ class MasterVendorController extends Controller
+ {
+     public function index()
+     {
+-        $vendors = DB::select("SELECT * FROM v_vendor ORDER BY idvendor DESC");
++        $vendors = DB::select("SELECT * FROM v_vendor_app");
+ 
+         return Inertia::render('master/Vendor', [
+             'vendors' => $vendors,
+diff --git a/app/Http/Controllers/TransaksiPenerimaanController.php b/app/Http/Controllers/TransaksiPenerimaanController.php
+index 0cefe3f..5b2a1fd 100644
+--- a/app/Http/Controllers/TransaksiPenerimaanController.php
++++ b/app/Http/Controllers/TransaksiPenerimaanController.php
+@@ -14,7 +14,7 @@ public function index()
+         $detailPenerimaans = DB::select("SELECT * FROM v_detail_penerimaan ORDER BY iddetail_penerimaan ASC");
+         $pengadaans = DB::select("SELECT * FROM v_pengadaan ORDER BY idpengadaan DESC");
+         $detailPengadaans = DB::select("SELECT * FROM v_detail_pengadaan ORDER BY iddetail_pengadaan ASC");
+-        $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
++        $users = DB::select("SELECT * FROM v_user_app");
+ 
+         return Inertia::render('transaksi/Penerimaan', [
+             'penerimaans' => $penerimaans,
+diff --git a/app/Http/Controllers/TransaksiPengadaanController.php b/app/Http/Controllers/TransaksiPengadaanController.php
+index f976a4e..1cd178e 100644
+--- a/app/Http/Controllers/TransaksiPengadaanController.php
++++ b/app/Http/Controllers/TransaksiPengadaanController.php
+@@ -12,9 +12,9 @@ public function index()
+     {
+         $pengadaans = DB::select("SELECT * FROM v_pengadaan ORDER BY idpengadaan DESC");
+         $detailPengadaans = DB::select("SELECT * FROM v_detail_pengadaan ORDER BY iddetail_pengadaan ASC");
+-        $vendors = DB::select("SELECT * FROM v_vendor WHERE status = 1 ORDER BY nama_vendor ASC");
+-        $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
+-        $barangs = DB::select("SELECT * FROM v_barang WHERE status = 1 ORDER BY nama ASC");
++        $vendors = DB::select("SELECT * FROM v_vendor_aktif_app");
++        $users = DB::select("SELECT * FROM v_user_app");
++        $barangs = DB::select("SELECT * FROM v_barang_aktif_app");
+ 
+         return Inertia::render('transaksi/Pengadaan', [
+             'pengadaans' => $pengadaans,
+diff --git a/app/Http/Controllers/TransaksiPenjualanController.php b/app/Http/Controllers/TransaksiPenjualanController.php
+index 7ab7f7e..70c44ae 100644
+--- a/app/Http/Controllers/TransaksiPenjualanController.php
++++ b/app/Http/Controllers/TransaksiPenjualanController.php
+@@ -14,8 +14,8 @@ public function index()
+         $penjualans = DB::select("SELECT * FROM v_penjualan ORDER BY idpenjualan DESC");
+         $detailPenjualans = DB::select("SELECT * FROM v_detail_penjualan ORDER BY iddetail_penjualan ASC");
+         // Hanya margin aktif (status = 1) yang boleh dipakai untuk transaksi baru
+-        $margins = DB::select("SELECT * FROM v_margin_penjualan WHERE status = 1 ORDER BY idmargin_penjualan DESC");
+-        $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
++        $margins = DB::select("SELECT * FROM v_margin_penjualan_aktif_app");
++        $users = DB::select("SELECT * FROM v_user_app");
+ 
+         $activeMargin = $margins[0] ?? null;
+         $persenMargin = $activeMargin ? (float) $activeMargin->persen : 0.0;
+@@ -29,7 +29,7 @@ public function index()
+                 b.harga,
+                 COALESCE(ks.stock, 0) AS stock,
+                 fn_hitung_harga_jual(b.harga, ?) AS harga_jual
+-            FROM v_barang b
++            FROM v_barang_app b
+             INNER JOIN (
+                 SELECT k1.idbarang, k1.stock
+                 FROM v_kartu_stok k1
+diff --git a/app/Http/Controllers/TransaksiReturController.php b/app/Http/Controllers/TransaksiReturController.php
+index 66e39ef..53c76b9 100644
+--- a/app/Http/Controllers/TransaksiReturController.php
++++ b/app/Http/Controllers/TransaksiReturController.php
+@@ -24,7 +24,7 @@ public function index()
+             FROM v_detail_penerimaan vdp
+             ORDER BY vdp.iddetail_penerimaan ASC
+         ");
+-        $users = DB::select("SELECT iduser, username, idrole, nama_role FROM v_user ORDER BY username ASC");
++        $users = DB::select("SELECT * FROM v_user_app");
+ 
+         return Inertia::render('transaksi/Retur', [
+             'returs' => $returs,
+diff --git a/db/view.sql b/db/view.sql
+index bcacb5d..ed1699e 100644
+--- a/db/view.sql
++++ b/db/view.sql
+@@ -1,39 +1,165 @@
+ -- =============================================
+--- 1. VIEW TABEL MASTER (6 VIEW)
++-- 1. VIEW TABEL MASTER
+ -- =============================================
++-- Ada dua kelompok view master:
++--   A. VIEW TAMPILAN (v_*)       : tanpa kolom ID & tanpa password, status ditulis 'Aktif'/'Nonaktif'.
++--                                  Untuk dilihat langsung dengan:  SELECT * FROM v_barang;
++--   B. VIEW APLIKASI (v_*_app)   : memuat kolom ID (dibutuhkan tombol Edit/Hapus/ubah status dan dropdown
++--                                  di aplikasi), tetapi TIDAK memuat password. Urutan sudah ditentukan di
++--                                  dalam view, sehingga aplikasi cukup memanggil:  SELECT * FROM v_barang_app;
++-- Catatan: urutan (ORDER BY) ditetapkan di dalam view agar pemanggilan di aplikasi cukup SELECT * FROM <view>.
++
++-- ---------------------------------------------
++-- A1. VIEW TAMPILAN - SEMUA DATA (tanpa ID)
++-- ---------------------------------------------
+ 
+ CREATE OR REPLACE VIEW v_role AS
+ SELECT
+-    r.idrole,
+     r.nama_role
+-FROM role r;
++FROM role r
++ORDER BY r.nama_role ASC;
+ 
+ CREATE OR REPLACE VIEW v_user AS
++SELECT
++    u.username,
++    r.nama_role
++FROM user u
++JOIN role r ON u.idrole = r.idrole
++ORDER BY u.username ASC;
++
++CREATE OR REPLACE VIEW v_satuan AS
++SELECT
++    s.nama_satuan,
++    CASE WHEN s.status = 1 THEN 'Aktif' ELSE 'Nonaktif' END AS status
++FROM satuan s
++ORDER BY s.nama_satuan ASC;
++
++CREATE OR REPLACE VIEW v_vendor AS
++SELECT
++    v.nama_vendor,
++    v.badan_hukum,
++    CASE WHEN v.status = 1 THEN 'Aktif' ELSE 'Nonaktif' END AS status
++FROM vendor v
++ORDER BY v.nama_vendor ASC;
++
++CREATE OR REPLACE VIEW v_barang AS
++SELECT
++    b.jenis,
++    b.nama,
++    s.nama_satuan,
++    b.harga,
++    CASE WHEN b.status = 1 THEN 'Aktif' ELSE 'Nonaktif' END AS status
++FROM barang b
++JOIN satuan s ON b.idsatuan = s.idsatuan
++ORDER BY b.nama ASC;
++
++CREATE OR REPLACE VIEW v_margin_penjualan AS
++SELECT
++    mp.created_at,
++    mp.persen,
++    CASE WHEN mp.status = 1 THEN 'Aktif' ELSE 'Nonaktif' END AS status,
++    u.username
++FROM margin_penjualan mp
++JOIN user u ON mp.iduser = u.iduser
++ORDER BY mp.created_at DESC;
++
++-- ---------------------------------------------
++-- A2. VIEW TAMPILAN - HANYA YANG AKTIF / NONAKTIF (tanpa ID, tanpa kolom status)
++-- Hanya untuk master yang punya kolom status: satuan, vendor, barang, margin_penjualan
++-- ---------------------------------------------
++
++CREATE OR REPLACE VIEW v_satuan_aktif AS
++SELECT s.nama_satuan
++FROM satuan s
++WHERE s.status = 1
++ORDER BY s.nama_satuan ASC;
++
++CREATE OR REPLACE VIEW v_satuan_nonaktif AS
++SELECT s.nama_satuan
++FROM satuan s
++WHERE s.status = 0
++ORDER BY s.nama_satuan ASC;
++
++CREATE OR REPLACE VIEW v_vendor_aktif AS
++SELECT v.nama_vendor, v.badan_hukum
++FROM vendor v
++WHERE v.status = 1
++ORDER BY v.nama_vendor ASC;
++
++CREATE OR REPLACE VIEW v_vendor_nonaktif AS
++SELECT v.nama_vendor, v.badan_hukum
++FROM vendor v
++WHERE v.status = 0
++ORDER BY v.nama_vendor ASC;
++
++CREATE OR REPLACE VIEW v_barang_aktif AS
++SELECT b.jenis, b.nama, s.nama_satuan, b.harga
++FROM barang b
++JOIN satuan s ON b.idsatuan = s.idsatuan
++WHERE b.status = 1
++ORDER BY b.nama ASC;
++
++CREATE OR REPLACE VIEW v_barang_nonaktif AS
++SELECT b.jenis, b.nama, s.nama_satuan, b.harga
++FROM barang b
++JOIN satuan s ON b.idsatuan = s.idsatuan
++WHERE b.status = 0
++ORDER BY b.nama ASC;
++
++CREATE OR REPLACE VIEW v_margin_penjualan_aktif AS
++SELECT mp.created_at, mp.persen, u.username
++FROM margin_penjualan mp
++JOIN user u ON mp.iduser = u.iduser
++WHERE mp.status = 1
++ORDER BY mp.created_at DESC;
++
++CREATE OR REPLACE VIEW v_margin_penjualan_nonaktif AS
++SELECT mp.created_at, mp.persen, u.username
++FROM margin_penjualan mp
++JOIN user u ON mp.iduser = u.iduser
++WHERE mp.status = 0
++ORDER BY mp.created_at DESC;
++
++-- ---------------------------------------------
++-- B1. VIEW APLIKASI - SEMUA DATA (dengan ID, tanpa password)
++-- Dipakai halaman master (tabel + Edit/Hapus/ubah status) dan dropdown user/role
++-- ---------------------------------------------
++
++CREATE OR REPLACE VIEW v_role_app AS
++SELECT
++    r.idrole,
++    r.nama_role
++FROM role r
++ORDER BY r.nama_role ASC;
++
++CREATE OR REPLACE VIEW v_user_app AS
+ SELECT
+     u.iduser,
+     u.username,
+-    u.password,
+     u.idrole,
+     r.nama_role
+ FROM user u
+-JOIN role r ON u.idrole = r.idrole;
++JOIN role r ON u.idrole = r.idrole
++ORDER BY u.username ASC;
+ 
+-CREATE OR REPLACE VIEW v_satuan AS
++CREATE OR REPLACE VIEW v_satuan_app AS
+ SELECT
+     s.idsatuan,
+     s.nama_satuan,
+     s.status
+-FROM satuan s;
++FROM satuan s
++ORDER BY s.idsatuan DESC;
+ 
+-CREATE OR REPLACE VIEW v_vendor AS
++CREATE OR REPLACE VIEW v_vendor_app AS
+ SELECT
+     v.idvendor,
+     v.nama_vendor,
+     v.badan_hukum,
+     v.status
+-FROM vendor v;
++FROM vendor v
++ORDER BY v.idvendor DESC;
+ 
+-CREATE OR REPLACE VIEW v_barang AS
++CREATE OR REPLACE VIEW v_barang_app AS
+ SELECT
+     b.idbarang,
+     b.jenis,
+@@ -43,9 +169,60 @@ SELECT
+     b.status,
+     b.harga
+ FROM barang b
+-JOIN satuan s ON b.idsatuan = s.idsatuan;
++JOIN satuan s ON b.idsatuan = s.idsatuan
++ORDER BY b.idbarang DESC;
+ 
+-CREATE OR REPLACE VIEW v_margin_penjualan AS
++CREATE OR REPLACE VIEW v_margin_penjualan_app AS
++SELECT
++    mp.idmargin_penjualan,
++    mp.created_at,
++    mp.persen,
++    mp.status,
++    mp.iduser,
++    u.username
++FROM margin_penjualan mp
++JOIN user u ON mp.iduser = u.iduser
++ORDER BY mp.idmargin_penjualan DESC;
++
++-- ---------------------------------------------
++-- B2. VIEW APLIKASI - HANYA YANG AKTIF (dengan ID) untuk dropdown
++-- Menggantikan "WHERE status = 1" di kode aplikasi
++-- ---------------------------------------------
++
++CREATE OR REPLACE VIEW v_satuan_aktif_app AS
++SELECT
++    s.idsatuan,
++    s.nama_satuan,
++    s.status
++FROM satuan s
++WHERE s.status = 1
++ORDER BY s.nama_satuan ASC;
++
++CREATE OR REPLACE VIEW v_vendor_aktif_app AS
++SELECT
++    v.idvendor,
++    v.nama_vendor,
++    v.badan_hukum,
++    v.status
++FROM vendor v
++WHERE v.status = 1
++ORDER BY v.nama_vendor ASC;
++
++CREATE OR REPLACE VIEW v_barang_aktif_app AS
++SELECT
++    b.idbarang,
++    b.jenis,
++    b.nama,
++    b.idsatuan,
++    s.nama_satuan,
++    b.status,
++    b.harga
++FROM barang b
++JOIN satuan s ON b.idsatuan = s.idsatuan
++WHERE b.status = 1
++ORDER BY b.nama ASC;
++
++CREATE OR REPLACE VIEW v_margin_penjualan_aktif_app AS
+ SELECT
+     mp.idmargin_penjualan,
+     mp.created_at,
+@@ -54,7 +231,9 @@ SELECT
+     mp.iduser,
+     u.username
+ FROM margin_penjualan mp
+-JOIN user u ON mp.iduser = u.iduser;
++JOIN user u ON mp.iduser = u.iduser
++WHERE mp.status = 1
++ORDER BY mp.idmargin_penjualan DESC;
+ 
+ -- =============================================
+ -- 2. VIEW TABEL TRANSAKSI & DETAIL (8 VIEW)
+diff --git a/resources/js/pages/master/Satuan.svelte b/resources/js/pages/master/Satuan.svelte
+index 308f93b..2ab059b 100644
+--- a/resources/js/pages/master/Satuan.svelte
++++ b/resources/js/pages/master/Satuan.svelte
+@@ -14,8 +14,7 @@
+   let targetDelete = null;
+ 
+   const columns = [
+-    { key: 'idsatuan', label: 'ID', align: 'center' },
+-    { key: 'nama_satuan', label: 'Nama Satuan' },
++      { key: 'nama_satuan', label: 'Nama Satuan' },
+     {
+       key: 'status',
+       label: 'Status',
+diff --git a/resources/js/pages/master/User.svelte b/resources/js/pages/master/User.svelte
+index e96899d..29fc251 100644
+--- a/resources/js/pages/master/User.svelte
++++ b/resources/js/pages/master/User.svelte
+@@ -15,8 +15,7 @@
+   let targetDelete = null;
+ 
+   const columns = [
+-    { key: 'iduser', label: 'ID', align: 'center' },
+-    { key: 'username', label: 'Username' },
++      { key: 'username', label: 'Username' },
+     { key: 'nama_role', label: 'Role' }
+   ];
+ 

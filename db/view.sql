@@ -4,23 +4,18 @@
 
 CREATE OR REPLACE VIEW v_role AS
 SELECT
-    r.idrole,
     r.nama_role
 FROM role r;
 
 CREATE OR REPLACE VIEW v_user AS
 SELECT
-    u.iduser,
     u.username,
-    u.password,
-    u.idrole,
     r.nama_role
 FROM user u
 JOIN role r ON u.idrole = r.idrole;
 
 CREATE OR REPLACE VIEW v_satuan AS
 SELECT
-    s.idsatuan,
     s.nama_satuan,
     s.status
 FROM satuan s;

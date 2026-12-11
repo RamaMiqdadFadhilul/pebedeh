@@ -14,7 +14,7 @@ class MasterUserController extends Controller
     {
         // Hindari mengekspos kolom password ke frontend
         $users = DB::select("
-            SELECT iduser, username, idrole, nama_role
+            SELECT *
             FROM v_user
             ORDER BY iduser DESC
         ");
