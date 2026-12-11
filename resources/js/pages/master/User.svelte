@@ -15,7 +15,7 @@
   let targetDelete = null;
 
   const columns = [
-    { key: 'iduser', label: 'ID', align: 'center' },
+   
     { key: 'username', label: 'Username' },
     { key: 'nama_role', label: 'Role' }
   ];
